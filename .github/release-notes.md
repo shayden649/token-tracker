@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/__REPO__/__VERSION__/.github/readme/hero.png" width="100%" alt="Token Tracker. Your AI usage, limits and cost, day by day.">
+  <img src="https://raw.githubusercontent.com/__REPO__/main/.github/readme/hero.png" width="100%" alt="Token Tracker. Your AI usage, limits and cost, day by day.">
 </p>
 
 ## Download
