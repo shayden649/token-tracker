@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "token-tracker-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "token-tracker-sync",
+      "database_id": "f6e8a14f-70c9-421b-bada-71244773feee",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // The key itself is never stored here or on Cloudflare: only its SHA-256, as the
+  // secret SYNC_KEY_SHA256 (`npx wrangler secret put SYNC_KEY_SHA256`).
+  // More computers can have their own keys: put their fingerprints, comma-separated,
+  // in the secret SYNC_EXTRA_KEYS_SHA256.
+  // For `npm run dev` and `npm test`, .dev.vars (gitignored) holds SYNC_TEST_KEY and its SYNC_KEY_SHA256,
+  // and optionally SYNC_TEST_KEY_2 and its SYNC_EXTRA_KEYS_SHA256.
+  // Request logs are left off on purpose: the key is part of every request's address.
+}

@@ -1,0 +1,20 @@
+{
+  "name": "token-tracker-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloudflare Worker + D1 that syncs Token Tracker usage between computers",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "check": "wrangler types >/dev/null && tsc --noEmit",
+    "types": "wrangler types",
+    "test": "node test/smoke.mjs http://127.0.0.1:8787",
+    "migrate:local": "wrangler d1 migrations apply token-tracker-sync --local",
+    "migrate": "wrangler d1 migrations apply token-tracker-sync --remote",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.1"
+  }
+}

@@ -1,0 +1,141 @@
+# Builds the installers for Windows, Mac (Apple Silicon and Intel in one file)
+# and Linux, and publishes them as a GitHub release.
+#
+# - Push a tag like v1.0.1: it builds every installer and publishes a release
+#   whose page is .github/release-notes.md, with the files under plain names
+#   (TokenTracker-Windows-setup.exe and so on). The README's download buttons
+#   and the app's "Check for updates" link go there.
+# - Run it by hand from the Actions tab ("Build installers", then "Run workflow"):
+#   it only builds, and the installers appear under "Artifacts" on the run's page.
+#
+# Before tagging, set the same version number in build/src-tauri/tauri.conf.json,
+# build/src-tauri/Cargo.toml and build/package.json. The release step stops if
+# the tag and tauri.conf.json disagree.
+#
+# None of the installers is signed with a paid certificate; the release page
+# says how to open them the first time.
+
+name: Build installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            platform: windows-latest
+            rust-targets: ""
+            args: --bundles nsis
+          - name: Mac
+            platform: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+          - name: Linux
+            platform: ubuntu-22.04
+            rust-targets: ""
+            args: --bundles appimage,deb
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux build libraries
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: build/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: build/src-tauri -> target
+          key: ${{ matrix.name }}
+
+      - name: Install app dependencies
+        working-directory: build
+        run: npm ci
+
+      - name: Type-check the screens
+        working-directory: build
+        run: npm run check
+
+      - name: Run the Rust tests
+        working-directory: build/src-tauri
+        run: cargo test --locked
+
+      - name: Build the installer
+        working-directory: build
+        run: npm run tauri build -- ${{ matrix.args }}
+
+      - name: Give the installers plain names
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          bundle=build/src-tauri/target
+          case "${{ matrix.name }}" in
+            Windows) cp "$bundle"/release/bundle/nsis/*-setup.exe out/TokenTracker-Windows-setup.exe ;;
+            Mac)     cp "$bundle"/universal-apple-darwin/release/bundle/dmg/*.dmg out/TokenTracker-Mac.dmg ;;
+            Linux)   cp "$bundle"/release/bundle/appimage/*.AppImage out/TokenTracker-Linux.AppImage
+                     cp "$bundle"/release/bundle/deb/*.deb out/TokenTracker-Linux.deb ;;
+          esac
+          ls -l out
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: installers-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: installers-*
+          path: out
+          merge-multiple: true
+
+      - name: Check the tag matches the app's version
+        run: |
+          version=$(jq -r .version build/src-tauri/tauri.conf.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME but tauri.conf.json says $version. Set the same version in both." >&2
+            exit 1
+          fi
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -e "s/__VERSION__/$GITHUB_REF_NAME/g" -e "s#__REPO__#$GITHUB_REPOSITORY#g" .github/release-notes.md > notes.md
+          ls -l out
+          gh release create "$GITHUB_REF_NAME" out/* --title "Token Tracker $GITHUB_REF_NAME" --notes-file notes.md --latest
